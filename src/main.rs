@@ -96,7 +96,7 @@ enum Tab { Body, Headers, Vars }
 
 /// La ventana emergente abierta. Los enum de Rust pueden llevar datos en cada caso:
 /// Curl guarda el texto pegado y el error; Delete, qué petición se va a borrar.
-enum Dialog { None, Folder(String), Curl(String, String), Conflict(usize), Quit, Delete(u64) }
+enum Dialog { None, Folder(String), Curl(String, String), Conflict(usize), Quit, Delete(u64), Token }
 
 /// Todo el estado de la aplicación. No hay variables globales.
 ///   sel        petición seleccionada (su identificador)
@@ -425,10 +425,17 @@ impl App {
                 });
             });
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Nueva").on_hover_text("Ctrl+N").clicked() { self.new_request(); }
             if ui.button("Pegar curl").on_hover_text("Crear una petición a partir de un comando curl").clicked() {
                 self.dialog = Dialog::Curl(String::new(), String::new());
+            }
+            if ui.add_enabled(!self.files.is_empty(), egui::Button::new("Token a todas")).on_hover_text("Añadir Authorization: Bearer {{token}} a todas las peticiones del proyecto").clicked() {
+                if self.files.iter().any(|f| f.count_token() > 0) {
+                    self.dialog = Dialog::Token;
+                } else {
+                    self.say("No hay peticiones a las que añadir el token", false);
+                }
             }
         });
         ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Buscar petición").margin(egui::Margin::symmetric(8, 5)).desired_width(f32::INFINITY));
@@ -562,8 +569,8 @@ impl App {
                 if let Some(i) = kill { r.headers.remove(i); }
                 ui.horizontal(|ui| {
                     if ui.button("Añadir cabecera").clicked() { r.headers.push(Header { on: true, name: String::new(), value: String::new() }); }
-                    if !r.headers.iter().any(|h| h.name.eq_ignore_ascii_case("authorization")) && ui.button("Añadir token").on_hover_text("Authorization: Bearer {{token}}").clicked() {
-                        r.headers.push(Header { on: true, name: "Authorization".into(), value: "Bearer {{token}}".into() });
+                    if !r.headers.iter().any(|h| h.name.trim().eq_ignore_ascii_case("authorization")) && ui.button("Añadir token").on_hover_text("Authorization: Bearer {{token}}").clicked() {
+                        r.add_token();
                     }
                 });
             }
@@ -772,6 +779,23 @@ impl App {
                                 self.files[f].delete(b, keep);
                                 self.sel = None;
                             }
+                            open = false;
+                        }
+                        if ui.button("Cancelar").clicked() { open = false; }
+                    });
+                }
+                Dialog::Token => {
+                    title(ui, "¿Añadir el token a todas las peticiones?");
+                    let n: usize = self.files.iter().map(HttpFile::count_token).sum();
+                    ui.label(format!("Peticiones que cambiarán: {n}. Se les añadirá esta cabecera:"));
+                    ui.label(RichText::new("Authorization: Bearer {{token}}").monospace().color(self.theme.cyan));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("No cambian las que ya tienen Authorization ni la que captura el token. Si alguna va a un servidor ajeno, quítasela antes de enviarla. No se escribe en los archivos hasta que guardes.").small().color(self.theme.dim));
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Añadir").clicked() {
+                            self.files.iter_mut().for_each(HttpFile::add_token);
+                            self.say(format!("Token añadido. Peticiones cambiadas: {n}"), false);
                             open = false;
                         }
                         if ui.button("Cancelar").clicked() { open = false; }

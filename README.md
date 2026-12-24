@@ -148,6 +148,8 @@ Después úsalo en cualquier petición:
 Authorization: Bearer {{token}}
 ```
 
+Para no hacerlo una a una, pulsa **Token a todas** en el panel izquierdo: añade esa cabecera a todas las peticiones del proyecto, salvo a las que ya tienen `Authorization` (activada o no) y a la que captura `token`. Los archivos no cambian hasta que guardes.
+
 > [!TIP]
 > El valor solo vive en memoria: se borra al cerrar o al cambiar de entorno. Rider ve la línea `# @capture` como un comentario, así que el archivo sigue siendo compatible.
 

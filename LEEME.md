@@ -44,6 +44,8 @@ En la pestaña Variables añade una captura, por ejemplo `token` con el campo `d
 
 Después usa `Authorization: Bearer {{token}}`. El valor solo vive en memoria: se borra al cerrar o al cambiar de entorno. Rider ve la línea como un comentario.
 
+El botón «Token a todas» del panel izquierdo añade esa cabecera a todas las peticiones del proyecto, salvo a las que ya tienen `Authorization` (activada o no) y a la que captura `token`. Los archivos no cambian hasta que guardes.
+
 ## Límites de esta versión
 
 - No sigue redirecciones: las muestra.

@@ -42,6 +42,22 @@ pub struct Req {
     pub tail: String,
 }
 
+impl Req {
+    /// ¿Se le puede añadir el token? No, si ya tiene Authorization (aunque esté
+    /// desactivada: alguien lo decidió así) o si es la que lo captura: el login se
+    /// envía cuando {{token}} aún no tiene valor, y fallaría.
+    pub fn wants_token(&self) -> bool {
+        !self.headers.iter().any(|h| h.name.trim().eq_ignore_ascii_case("authorization"))
+            && !self.captures.iter().any(|c| c.0.trim() == "token")
+    }
+
+    /// Añade la cabecera con la variable, nunca con el valor: así el token no
+    /// acaba escrito en el archivo.
+    pub fn add_token(&mut self) {
+        self.headers.push(Header { on: true, name: "Authorization".into(), value: "Bearer {{token}}".into() });
+    }
+}
+
 /// Un trozo del archivo. `req` es None si no contiene ninguna petición (por
 /// ejemplo, el principio del archivo cuando solo tiene variables).
 /// Los campos sin `pub` son privados de este archivo.
@@ -296,6 +312,21 @@ impl HttpFile {
         id
     }
 
+    /// Cuántas peticiones cambiaría `add_token`.
+    pub fn count_token(&self) -> usize {
+        self.blocks.iter().filter_map(|b| b.req.as_ref()).filter(|r| r.wants_token()).count()
+    }
+
+    /// Añade el token a todas las peticiones que lo admiten. Quedan sin guardar.
+    pub fn add_token(&mut self) {
+        for b in &mut self.blocks {
+            if let Some(r) = b.req.as_mut().filter(|r| r.wants_token()) {
+                r.add_token();
+                b.dirty = true;
+            }
+        }
+    }
+
     /// Quita una petición y conserva sus variables de archivo.
     pub fn delete(&mut self, i: usize, keep: String) {
         let b = &mut self.blocks[i];
@@ -359,6 +390,21 @@ mod tests {
         let again = f(&h.to_text());
         assert_eq!(again.blocks[1].req, before);
         assert_eq!(again.blocks[2].req, h.blocks[2].req);
+    }
+    #[test]
+    fn token_for_all() {
+        let auth = "### Con cabecera\nGET http://x/a\nauthorization: Basic abc\n\n### Desactivada\nGET http://x/b\n# Authorization: Bearer {{token}}\n\n";
+        let mut h = f(&format!("{auth}{T}"));
+        assert_eq!(h.count_token(), 1);
+        h.add_token();
+        // Solo cambia la última: ni las que ya tienen Authorization ni el login.
+        assert_eq!(h.blocks.iter().filter(|b| b.dirty).count(), 1);
+        assert!(h.to_text().starts_with(auth));
+        let again = f(&h.to_text());
+        let last = again.blocks.last().unwrap().req.as_ref().unwrap();
+        assert_eq!(last.headers, vec![Header { on: true, name: "Authorization".into(), value: "Bearer {{token}}".into() }]);
+        // Repetirlo no añade otra cabecera.
+        assert_eq!(h.count_token(), 0);
     }
     #[test]
     fn first_block_without_separator() {
