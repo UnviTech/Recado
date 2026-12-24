@@ -1,0 +1,18 @@
+[package]
+name = "recado"
+version = "0.1.0"
+edition = "2021"
+description = "Cliente HTTP ligero para archivos .http"
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"
